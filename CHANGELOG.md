@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.1.0
+
+### New
+- **Bond weights for the linear peridynamic solid** (`model="osb"`, 1-D/2-D/3-D):
+  `perifit.bond_weights(..., model="osb")`, `perifit.surface_correction(..., method="bond", model="osb")` and
+  `perifit.compute_bond_weights_osb`. The moment conditions are those of the bond-based weights with the radial
+  weight r² instead of r (dilatation and deviatoric energy of a homogeneous deformation exact wherever the
+  conditions are met); default set `moments="even"` (all-even components, as for the bond-based weights);
+  `moments="full"` adds the mixed components (experimental).
+- `perifit.LPS`: linearised state-based model with one multiplier per bond (energy, internal force, PCG solver),
+  weighted volume `m_mode="analytic"` (with corrections) or `"discrete"` (standard LPS).
+- **Exact minimum-change solver** `solver="exact"` for both models (semismooth Newton on the dual,
+  `perifit.core._kkt`). The default `solver="active_set"` (as in 3.0) never readmits a bond it has set to zero
+  and can therefore deviate slightly from the minimizer; `"exact"` satisfies the optimality conditions.
+- Tests: `tests/test_bond_weights_osb.py` (moment conditions, homogeneous deformation exact at every node,
+  symmetric positive semidefinite stiffness with only rigid-body zero modes for nu = 0.1 to 0.45, exact solver).
+
+### Notes
+- Bond weights require a horizon ratio that provides off-axis bonds (m >= sqrt(2) on square and cubic grids);
+  for sqrt(2) <= m < sqrt(5) the conditions can be met only if the node counts per axis are even, and at m = 2 the
+  corrected stiffness can have spurious zero-energy modes. Use m >= 3.
+- The per-bond weights of the JPD-01 manuscript (per-bond correction factors) are the bond-based weights of 3.0
+  and the state-based weights of this release (identical to the manuscript's implementation to 4e-11).
+
 ## 3.0.1
 
 ### Fixed

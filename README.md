@@ -82,9 +82,9 @@ perifit --mesh part.csv --method bond  --output csv,npz
 |---|---|---|
 | storage | N numbers | one per bond (≈ 25 N in 2-D, ≈ 130 N in 3-D at m = 4) |
 | accuracy | good | best, in every benchmark |
-| models | bond-based 1-D/2-D/3-D, state-based (LPS) 3-D | bond-based 1-D/2-D/3-D |
+| models | bond-based 1-D/2-D/3-D, state-based (LPS) 3-D | bond-based and state-based (LPS) 1-D/2-D/3-D (LPS since 3.1) |
 | fracture | computed once for the intact geometry | broken bond = `β_b = 0`; the other weights stay valid |
-| horizon ratio m = δ/Δx | 2-D validated for m = 3–4 | robust for m = 3–5 |
+| horizon ratio m = δ/Δx | 2-D validated for m = 3–4 | robust for m = 3–6; needs m ≥ 3 (see below) |
 | solver input | per-node field (Peridigm, PeriLab, VTK) | per-bond list (CSV, NPZ) |
 
 **Use bond weights when your solver can take a value per bond; use nodal
@@ -146,8 +146,18 @@ c_ij = c * (w_i + w_j) / 2      # nodal weights
 c_ij = c * beta_ij              # bond weights
 ```
 
-State-based (LPS) solvers apply `(w_i + w_j)/2` to every term that involves
-deformation; the weighted volume keeps its analytical full-horizon value.
+State-based (LPS) solvers apply `(w_i + w_j)/2`, or the bond weight `beta_ij` of
+`perifit.bond_weights(..., model="osb")`, to every term that involves deformation;
+the weighted volume keeps its analytical full-horizon value. `perifit.LPS` is a
+reference implementation of the linearised LPS with one multiplier per bond.
+
+The bond weights are the smallest change from one for which every node has the
+energy moments of a complete neighbourhood. The default `solver="active_set"`
+reproduces perifit 3.0; `solver="exact"` returns the exact minimum-change weights
+(it differs from the active set only where bonds were set to zero, typically by
+less than 10^-2 in single weights). The conditions need off-axis bonds: use a
+horizon ratio m ≥ 3 (for √2 ≤ m < √5 they can be met only for even node counts per
+axis, and at m = 2 the corrected stiffness may have spurious zero-energy modes).
 Do **not** combine the weights with a partial-volume (β) factor — they already
 correct the horizon quadrature.
 

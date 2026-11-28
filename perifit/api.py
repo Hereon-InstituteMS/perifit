@@ -23,6 +23,7 @@ from typing import Optional, Sequence
 import numpy as np
 
 from .core.bond_weights import BondWeightInfo, compute_bond_weights
+from .core.bond_weights_osb import compute_bond_weights_osb
 from .core.families import build_bonds, check_inputs, families_from_bonds
 from .core.weights import compute_weights as _weights_3d
 from .core.weights_1d import compute_weights_1d as _weights_1d
@@ -166,8 +167,14 @@ def bond_weights(
     dim: int | None = None,
     bonds: np.ndarray | None = None,
     nonneg: bool = True,
+    model: str = "bb",
+    solver: str = "active_set",
 ) -> tuple[np.ndarray, np.ndarray]:
-    """One weight per bond (bond-based PD, 1-D/2-D/3-D).
+    """One weight per bond: bond-based PD (``model="bb"``, 1-D/2-D/3-D) or the linear peridynamic solid
+    (``model="osb"``, new in 3.1.0; radial weight r^2 in the moment conditions).
+
+    ``solver="active_set"`` (default, as in 3.0) or ``"exact"`` (the minimum-change solution, see
+    :mod:`perifit.core._kkt`).
 
     Returns
     -------
@@ -178,7 +185,10 @@ def bond_weights(
     solver diagnostics.
     """
     pts, vol = _prepare(coords, volumes, horizon, dim)
-    bonds, beta, _ = compute_bond_weights(pts, vol, horizon, bonds=bonds, nonneg=nonneg)
+    if canonical_model(model) == "osb":
+        bonds, beta, _ = compute_bond_weights_osb(pts, vol, horizon, bonds=bonds, nonneg=nonneg, solver=solver)
+    else:
+        bonds, beta, _ = compute_bond_weights(pts, vol, horizon, bonds=bonds, nonneg=nonneg, solver=solver)
     return bonds, beta
 
 
@@ -194,13 +204,15 @@ def surface_correction(
     tol: float = 1e-10,
     max_iter: int = 5000,
     verbose: bool = False,
+    solver: str = "active_set",
 ) -> SurfaceCorrection:
     """Surface correction as one multiplier per bond, with an explicit method.
 
     ``method`` is required: ``"nodal"`` (one weight per node) or ``"bond"``
     (one weight per bond).  The result holds the bond list and a multiplier
     for every bond, whichever method is chosen.  ``tol``, ``max_iter`` and
-    ``verbose`` apply to the nodal weights.
+    ``verbose`` apply to the nodal weights; ``solver`` (``"active_set"`` or ``"exact"``) to the bond weights.
+    Bond weights are available for the bond-based model and, since 3.1.0, for the state-based model ('osb').
     """
     if method is None:
         raise ValueError("surface_correction(): " + METHOD_HELP)
@@ -208,8 +220,6 @@ def surface_correction(
     if method not in METHODS:
         raise ValueError(f"unknown method {method!r}; " + METHOD_HELP)
     model = canonical_model(model)
-    if method == "bond" and model != "bb":
-        raise ValueError("bond weights are defined for the bond-based model ('bb') only")
     pts, vol = _prepare(coords, volumes, horizon, dim)
     if bonds is None:
         bonds = build_bonds(pts, horizon)
@@ -219,5 +229,8 @@ def surface_correction(
                    tol, max_iter, verbose)
         return SurfaceCorrection("nodal", bonds, 0.5 * (w[bonds[:, 0]] + w[bonds[:, 1]]),
                                  node_weights=w)
-    bonds, beta, info = compute_bond_weights(pts, vol, horizon, bonds=bonds)
+    if model == "osb":
+        bonds, beta, info = compute_bond_weights_osb(pts, vol, horizon, bonds=bonds, solver=solver)
+    else:
+        bonds, beta, info = compute_bond_weights(pts, vol, horizon, bonds=bonds, solver=solver)
     return SurfaceCorrection("bond", bonds, beta, info=info)

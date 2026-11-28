@@ -44,12 +44,13 @@ class TestSurfaceCorrection:
         b = perifit.surface_correction(c, V, d, method="bond")
         assert np.array_equal(a.bonds, b.bonds)
 
-    def test_bond_weights_bond_based_only(self):
-        s = np.arange(5) * 0.1
+    def test_bond_weights_state_based(self):
+        """Since 3.1.0 the bond weights are available for the state-based model (moment rows with r^2)."""
+        s = np.arange(6) * 0.1
         X, Y, Z = np.meshgrid(s, s, s, indexing="ij")
         c = np.column_stack([X.ravel(), Y.ravel(), Z.ravel()])
-        with pytest.raises(ValueError, match="bond-based"):
-            perifit.surface_correction(c, np.full(len(c), 1e-3), 0.3, method="bond", model="osb")
+        corr = perifit.surface_correction(c, np.full(len(c), 1e-3), 0.3, method="bond", model="osb")
+        assert corr.factor.min() >= 0.0 and corr.info.residual < 1e-6
 
 
 class TestDimension:

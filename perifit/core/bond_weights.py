@@ -87,6 +87,7 @@ def compute_bond_weights(
     nonneg: bool = True,
     rtol: float = 1e-10,
     max_iter: int | None = None,
+    solver: str = "active_set",
 ) -> tuple[np.ndarray, np.ndarray, BondWeightInfo]:
     """Bond weights for a 1-, 2- or 3-D bond-based PD discretisation.
 
@@ -99,6 +100,10 @@ def compute_bond_weights(
     nonneg : enforce beta >= 0 (recommended; a negative factor would make the bond push).
     rtol : LSMR tolerance (``atol = btol = rtol``).
     max_iter : LSMR iteration limit (default ``10 * N * n_moments``).
+    solver : ``"active_set"`` (default, the procedure of perifit 3.0: minimum-norm LSMR, negative weights fixed to
+        zero and the rest re-solved; a removed bond is not readmitted, so the result can deviate slightly from the
+        minimizer) or ``"exact"`` (semismooth Newton on the dual, :mod:`perifit.core._kkt`; satisfies the
+        optimality conditions, so it is the minimum-change solution whenever the conditions can be met).
 
     Returns
     -------
@@ -165,6 +170,21 @@ def compute_bond_weights(
         sol = lsmr(op, target - A @ active, atol=rtol, btol=rtol,
                    maxiter=max_iter if max_iter is not None else 10 * n * nc)
         return active * (1.0 + sol[0]), int(sol[2])
+
+    if solver not in ("active_set", "exact"):
+        raise ValueError(f"solver must be 'active_set' or 'exact', got {solver!r}")
+    if solver == "exact":
+        if not nonneg:
+            raise ValueError("solver='exact' solves the problem with beta >= 0; use nonneg=True")
+        from ._kkt import solve_kkt
+        beta, _, its, _ = solve_kkt(A[live], target[live])
+        residual = float(np.linalg.norm(A @ beta - target) / np.linalg.norm(target))
+        info = BondWeightInfo(residual, int(np.sum(beta == 0.0)), 1, its, int(np.sum(~live)))
+        if residual > 1e-6:
+            warnings.warn(f"bond weights: moment equations satisfied only to a relative residual "
+                          f"of {residual:.1e} (the conditions cannot be met on this grid)",
+                          RuntimeWarning, stacklevel=2)
+        return bonds, beta, info
 
     active = np.ones(nb)
     beta, its = solve(active)
