@@ -10,7 +10,9 @@ full-horizon behaviour.  Two methods are offered; the user picks one:
 * **nodal weights** -- one weight per node; a bond (i, j) is scaled by
   ``(w_i + w_j) / 2``.  Compact; works with per-node solvers.
 * **bond weights** -- one weight per bond.  More accurate and robust; breaking
-  a bond is just setting its weight to zero.
+  a bond is just setting its weight to zero.  Bond-based PD (``model="bb"``) and,
+  since 3.1.0, the linear peridynamic solid (``model="osb"``); ``solver="exact"``
+  returns the exact minimum-change weights.
 
 Quick start
 -----------
@@ -33,13 +35,15 @@ from __future__ import annotations
 import functools as _functools
 import warnings as _warnings
 
-__version__ = "3.0.1"
+__version__ = "3.1.0"
 
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 from .api import SurfaceCorrection, bond_weights, nodal_weights, surface_correction
 from .core.bond_weights import BondWeightInfo
+from .core.bond_weights_osb import compute_bond_weights_osb
+from .lps import LPS
 from .core.families import build_bonds, build_families, families_from_bonds
 
 # Closed-form horizon moments (1-D segment, 2-D disc, 3-D ball)
@@ -161,5 +165,5 @@ __all__ = [
     # deprecated (v2)
     "compute_weights", "compute_weights_2d", "compute_weights_1d",
     "build_families_2d", "build_families_1d",
-    "show_version", "__version__",
+    "show_version", "__version__", "compute_bond_weights_osb", "LPS",
 ]
